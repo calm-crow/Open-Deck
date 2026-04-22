@@ -45,6 +45,8 @@
         if(!media_details && !media_details_quoted) return;
 
         media_details ??= media_details_quoted;
+        const screen_name = get_screen_name(root_props);
+        const tweet_id = get_tweet_id(root_props);
         
         //ビューワー自体の動作を止める
         e.preventDefault();
@@ -66,7 +68,7 @@
                 window.parent.document.dispatchEvent(new CustomEvent('opd_send_media_info', {
                     bubbles: true,
                     composed: true,
-                    detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:index })
+                    detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:index, screen_name:screen_name, tweet_id:tweet_id })
                 }));
                 is_send = true;
                 break;
@@ -74,7 +76,7 @@
                 window.parent.document.dispatchEvent(new CustomEvent('opd_send_media_info', {
                     bubbles: true,
                     composed: true,
-                    detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:index })
+                    detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:index, screen_name:screen_name, tweet_id:tweet_id })
                 }));
                 is_send = true;
                 break;
@@ -85,7 +87,7 @@
             window.parent.document.dispatchEvent(new CustomEvent('opd_send_media_info', {
                 bubbles: true,
                 composed: true,
-                detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:0 })
+                detail: JSON.stringify({ token:opd_send_media_info_token, media_info:media_details, selected_index:0, screen_name:screen_name, tweet_id:tweet_id })
             }));
         }
     }, true);
@@ -95,6 +97,45 @@
         const prop_type = type === "Props" ? type : "Fiber";
         const propsKey = Object.getOwnPropertyNames(elem).find(k => k.includes(`__react${prop_type}$`));
         return propsKey ? elem[propsKey] : null;
+    }
+    function get_screen_name(props){
+        const seen = new WeakSet();
+        function search(value, depth){
+            if (!value || depth > 10) return null;
+            if (typeof value !== "object") return null;
+            if (seen.has(value)) return null;
+            seen.add(value);
+
+            if (typeof value.screen_name === "string") return value.screen_name;
+            if (typeof value.screenName === "string") return value.screenName;
+
+            for (const key of Object.keys(value)) {
+                const result = search(value[key], depth + 1);
+                if (result) return result;
+            }
+            return null;
+        }
+        return search(props, 0);
+    }
+    function get_tweet_id(props){
+        const seen = new WeakSet();
+        function search(value, depth){
+            if (!value || depth > 10) return null;
+            if (typeof value !== "object") return null;
+            if (seen.has(value)) return null;
+            seen.add(value);
+
+            if (typeof value.rest_id === "string") return value.rest_id;
+            if (typeof value.id_str === "string") return value.id_str;
+            if (typeof value.conversation_id_str === "string") return value.conversation_id_str;
+
+            for (const key of Object.keys(value)) {
+                const result = search(value[key], depth + 1);
+                if (result) return result;
+            }
+            return null;
+        }
+        return search(props, 0);
     }
     //機能動作用のトークンを設定
     document.addEventListener('opd_send_media_info_init', (e)=>{

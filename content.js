@@ -32,6 +32,8 @@ const ui_icon_define = {
     add_timeline_column:"icon/tl_column.svg",
     add_notification_column:"icon/notice_column.svg",
     add_explore_column:"icon/exp_column.svg",
+    add_list_column:"icon/list_column.svg",
+    add_bookmark_column:"icon/bookmark_column.svg",
     column_single_rack:"icon/single_view.svg",
     column_second_rack:"icon/second_view.svg",
     profile_save:"icon/profile_save.svg",
@@ -192,6 +194,35 @@ function run(settings){
     //console.log(settings)
     let profile_list_html;
     let profile_list_btn_html = "";
+    function get_own_screen_name(){
+        const profile_link = document.querySelector('a[data-testid="AppTabBar_Profile_Link"][href^="/"], a[aria-label="Profile"][href^="/"], a[aria-label="プロフィール"][href^="/"]');
+        const path = profile_link?.getAttribute("href")?.split("?")[0];
+        const screen_name = path?.match(/^\/([^/]+)$/)?.[1];
+        if (!screen_name || ["home", "explore", "notifications", "messages", "i", "search"].includes(screen_name)) return null;
+        return screen_name;
+    }
+    function get_own_lists_path(){
+        const screen_name = get_own_screen_name();
+        return screen_name ? `/${screen_name}/lists` : null;
+    }
+    function is_reloadable_x_path(path_name){
+        return ['/home', '/search'].includes(path_name) || path_name.endsWith('/lists');
+    }
+    function is_list_detail_path(path_name){
+        return /^\/i\/lists\/[^/]+/.test(path_name) || /^\/[^/]+\/lists\/[^/]+/.test(path_name);
+    }
+    function apply_list_header_css(iframe){
+        const target_doc = iframe?.contentWindow?.document;
+        if(!target_doc) return;
+        if(target_doc.querySelector("head style[opd_list_header_css]") == null){
+            target_doc.querySelector("head").insertAdjacentHTML("beforeend", `<style opd_list_header_css></style>`);
+        }
+
+        const path_name = iframe.contentWindow.location.pathname;
+        target_doc.querySelector('head style[opd_list_header_css]').textContent = is_list_detail_path(path_name)
+            ? `div[data-testid="primaryColumn"] div[data-testid="cellInnerDiv"]:first-of-type:not(:has(article)){display:none !important;}`
+            : ``;
+    }
     //プロファイルリスト初期化
     for (let index = 0; index < profile_store.length; index++) {
         profile_list_btn_html += `<div class="dsp_btn_parent" title="${i18n_message("ui_profile_switch_title")}" id="userProfile-${index}"><div class="dsp_btn_change_profile_btn">P${index}</div></div>`;//<div class="profile_list"><input type="button" id="userProfile-${index}" value="P${index}"></div>
@@ -205,7 +236,7 @@ function run(settings){
         for (let index = 0; index < media_viewer_token.length; index++) {
             const token = media_viewer_token[index];
             if(detail.token === token){
-                media_viewer.Preview(detail.media_info, detail.selected_index);
+                media_viewer.Preview(detail.media_info, detail.selected_index, detail.screen_name, detail.tweet_id);
                 break;
             }
         }
@@ -338,6 +369,22 @@ function run(settings){
         background-size: cover;
         background-repeat: no-repeat;
         background-image: url(${chrome.runtime.getURL(ui_icon_define.add_explore_column)});
+        height: 69%;
+        width: 69%;
+    }
+    .dsp_btn_add_list_img{
+        filter: brightness(0) saturate(100%) invert(11%) sepia(16%) saturate(13%) hue-rotate(322deg) brightness(107%) contrast(80%);
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-image: url(${chrome.runtime.getURL(ui_icon_define.add_list_column)});
+        height: 69%;
+        width: 69%;
+    }
+    .dsp_btn_add_bookmark_img{
+        filter: brightness(0) saturate(100%) invert(11%) sepia(16%) saturate(13%) hue-rotate(322deg) brightness(107%) contrast(80%);
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-image: url(${chrome.runtime.getURL(ui_icon_define.add_bookmark_column)});
         height: 69%;
         width: 69%;
     }
@@ -611,6 +658,8 @@ function run(settings){
         & .dsp_btn_add_tl_img,
         & .dsp_btn_add_ntfc_img,
         & .dsp_btn_add_explr_img,
+        & .dsp_btn_add_list_img,
+        & .dsp_btn_add_bookmark_img,
         & .dsp_btn_second_rack_img,
         & .dsp_btn_profile_add_img,
         & .dsp_btn_profile_delete_img,
@@ -737,7 +786,7 @@ function run(settings){
     let ins_html = document.createElement("div");
     ins_html.id = "opd_main_element";
     ins_html.style = "position: fixed;z-index: 999999;top:0;width: 100%;height: 100%;background: white;display: flex;flex-direction: row;overflow: hidden;";
-    let side_bar = `<section class="dsp_column" style="position:fixed;z-index:999;height:98%;"><div draggable="false" class="dsp_column_draggable_false" opd_column_type="dsp_column" opd_column_width="%column_width_num%" style="height:100%;min-width: 60px;max-width: 60px;text-align: center;background-color: white;"><div class="main_bar_functions"><div class="opd_ui_logo_parent" title="${i18n_message("ui_sidebar_logo_title", [manifest.version])}"><div class="opd_ui_logo"></div><span class="opd_version_span">${manifest.version}</span></div><hr><p class="opd_debug_menu">${i18n_message("ui_debug_menu_label")}<br><input type="button" id="init_settings" value="${i18n_message("ui_button_init_settings")}" /><br><input type="button" id="profile_load_save" value="${i18n_message("ui_button_profile_loader")}" /><br><input type="button" id="dnr_reload" value="${i18n_message("ui_button_dnr_reload")}" /><br><input type="button" id="ext_reload" value="${i18n_message("ui_button_ext_reload")}" /><br><div id="api_limit_status">${i18n_message("ui_button_api_label")}</div><hr><div class="dsp_btn_parent" id="add_post" title="${i18n_message("ui_add_post_column_title")}"><div class="dsp_btn_add_post_img"></div></div><hr><div class="dsp_btn_parent" id="add_timeline" title="${i18n_message("ui_add_timeline_column_title")}"><div class="dsp_btn_add_tl_img"></div></div><div class="dsp_btn_parent" id="add_notify" title="${i18n_message("ui_add_notification_column_title")}"><div class="dsp_btn_add_ntfc_img"></div></div><div class="dsp_btn_parent" id="add_explore" title="${i18n_message("ui_add_explore_column_title")}"><div class="dsp_btn_add_explr_img"></div></div><hr><div class="dsp_btn_parent" title="${i18n_message("ui_toggle_second_rack_title")}" id="second_rack"><div class="dsp_btn_second_rack_img"></div></div><hr><div class="dsp_btn_parent" title="${i18n_message("ui_profile_save_title")}" id="profile_save"><div class="dsp_btn_profile_add_img"></div></div><div class="dsp_btn_parent" title="${i18n_message("ui_profile_delete_title")}" id="profile_delete"><div class="dsp_btn_profile_delete_img"></div></div>${profile_list_html}</p></div></div></section><section draggable="false" class="dsp_column_draggable_false dsp_column"><div opd_column_type="main_bar_empty_column" id="main_bar_empty_column" style="height:100%;min-width: 60px;max-width: 60px;"></div></section>`;
+    let side_bar = `<section class="dsp_column" style="position:fixed;z-index:999;height:98%;"><div draggable="false" class="dsp_column_draggable_false" opd_column_type="dsp_column" opd_column_width="%column_width_num%" style="height:100%;min-width: 60px;max-width: 60px;text-align: center;background-color: white;"><div class="main_bar_functions"><div class="opd_ui_logo_parent" title="${i18n_message("ui_sidebar_logo_title", [manifest.version])}"><div class="opd_ui_logo"></div><span class="opd_version_span">${manifest.version}</span></div><hr><p class="opd_debug_menu">${i18n_message("ui_debug_menu_label")}<br><input type="button" id="init_settings" value="${i18n_message("ui_button_init_settings")}" /><br><input type="button" id="profile_load_save" value="${i18n_message("ui_button_profile_loader")}" /><br><input type="button" id="dnr_reload" value="${i18n_message("ui_button_dnr_reload")}" /><br><input type="button" id="ext_reload" value="${i18n_message("ui_button_ext_reload")}" /><br><div id="api_limit_status">${i18n_message("ui_button_api_label")}</div><hr><div class="dsp_btn_parent" id="add_post" title="${i18n_message("ui_add_post_column_title")}"><div class="dsp_btn_add_post_img"></div></div><hr><div class="dsp_btn_parent" id="add_timeline" title="${i18n_message("ui_add_timeline_column_title")}"><div class="dsp_btn_add_tl_img"></div></div><div class="dsp_btn_parent" id="add_notify" title="${i18n_message("ui_add_notification_column_title")}"><div class="dsp_btn_add_ntfc_img"></div></div><div class="dsp_btn_parent" id="add_explore" title="${i18n_message("ui_add_explore_column_title")}"><div class="dsp_btn_add_explr_img"></div></div><div class="dsp_btn_parent" id="add_list" title="${i18n_message("ui_add_list_column_title")}"><div class="dsp_btn_add_list_img"></div></div><div class="dsp_btn_parent" id="add_bookmark" title="${i18n_message("ui_add_bookmark_column_title")}"><div class="dsp_btn_add_bookmark_img"></div></div><hr><div class="dsp_btn_parent" title="${i18n_message("ui_toggle_second_rack_title")}" id="second_rack"><div class="dsp_btn_second_rack_img"></div></div><hr><div class="dsp_btn_parent" title="${i18n_message("ui_profile_save_title")}" id="profile_save"><div class="dsp_btn_profile_add_img"></div></div><div class="dsp_btn_parent" title="${i18n_message("ui_profile_delete_title")}" id="profile_delete"><div class="dsp_btn_profile_delete_img"></div></div>${profile_list_html}</p></div></div></section><section draggable="false" class="dsp_column_draggable_false dsp_column"><div opd_column_type="main_bar_empty_column" id="main_bar_empty_column" style="height:100%;min-width: 60px;max-width: 60px;"></div></section>`;
     //let side_bar = `<section class="dsp_column" style="position:fixed;z-index:999;height:98%;"><div draggable="false" opd_column_type="dsp_column" opd_column_width="%column_width_num%" style="height:100%;min-width: 100px;text-align: center;background-color: white;"><div><p style="margin-top:0;padding-top:1em;">Open-Deck<br>Prototype<br>v${manifest.version}</p><hr><p>Debug<br><input type="button" id="init_settings" value="init settings"/><br><input type="button" id="profile_load_save" value="Profile Load"/><br><input type="button" id="dnr_reload" value="dNR_Reload"/><br><input type="button" id="ext_reload" value="Ext_Reload"/></p><hr><p><input type="button" id="add_timeline" value="Add TimeLine"/> <div class="dsp_btn_parent"><div class="dsp_btn_add_tl_img"></div></div><div class="dsp_btn_parent"><div class="dsp_btn_add_ntfc_img"></div></div><div class="dsp_btn_parent"><div class="dsp_btn_add_explr_img"></div></div> </p><p><input type="button" id="add_notify" value="Add Notification"/></p><p><input type="button" id="add_explore" value="Add Explore"/><hr><input type="button" id="second_rack" value="Second Rack"/><hr><input type="button" id="profile_save" value="Profile_Save"/><br><input type="button" id="profile_delete" value="Profile_Delete"/><br>${profile_list_html}</p></div></div></section><section draggable="false" class="dsp_column"><div opd_column_type="main_bar_empty_column" id="main_bar_empty_column" style="height:100%;min-width: 110px;"></div></section>`;
     let main_column_html = ``;
     let second_column_html = ``;
@@ -766,6 +815,9 @@ function run(settings){
                 let init_column_save_title = settings.column_settings[index].column_save_title;
                 let tw_view_type = settings.column_settings[index].tw_view_mode;
                 let auto_reload_time = settings.column_settings[index].auto_reload_time / 1000;
+                if(init_column_save_path === "/i/lists"){
+                    init_column_save_path = get_own_lists_path() ?? init_column_save_path;
+                }
                 if(settings.column_settings[index].banner == true){
                     banner_checked = "checked";
                 }
@@ -954,6 +1006,7 @@ function run(settings){
                     if(this.contentWindow.document.querySelector('head style[opd_banner_css]') == null){
                         this.contentWindow.document.querySelector("head").insertAdjacentHTML("beforeend", `<style opd_banner_css></style>`);
                     }
+                    apply_list_header_css(this);
                     if(opd_column_banner_checkbox?.checked != true){
                         //console.log(this)
                         this.contentWindow.document.querySelector('head style[opd_banner_css]').textContent = `header[role="banner"]{display:none};`;
@@ -1232,7 +1285,7 @@ function run(settings){
                                 //console.log("update!")
                                 //console.log(auto_reload_target_elem.contentWindow)
                                 const path_name = auto_reload_target_elem.contentWindow.location.pathname;
-                                if(['/home', '/search'].includes(path_name) || path_name.startsWith('/i/lists')){
+                                if(is_reloadable_x_path(path_name)){
                                     if(auto_reload_target_elem.getAttribute("auto_reload_mouse_hover") == "false"){
                                         if (column_content_reload){
                                             column_content_reload.Reload(auto_reload_target_elem.contentWindow);
@@ -1331,7 +1384,7 @@ function run(settings){
                                         //console.log("update!")
                                         //console.log(auto_reload_target_object.contentWindow)
                                         const path_name = auto_reload_target_object.contentWindow.location.pathname;
-                                        if(['/home', '/search'].includes(path_name) || path_name.startsWith('/i/lists')){
+                                        if(is_reloadable_x_path(path_name)){
                                             if(auto_reload_target_object.getAttribute("auto_reload_mouse_hover") == "false"){
                                                 if (column_content_reload){
                                                     column_content_reload.Reload(auto_reload_target_object.contentWindow);
@@ -1408,6 +1461,7 @@ function run(settings){
                             element.setAttribute("opd_explore_path", `${exp_url.pathname}${exp_url.search}`);
                             exp_old_url = exp_object.contentWindow.location.href;
                             element.setAttribute("opd_explore_title", exp_title);
+                            apply_list_header_css(exp_object);
                             //console.log(exp_title);
                             column_settings_save("", last_load_profile);
                         }
@@ -1545,6 +1599,41 @@ function run(settings){
         column_settings_save("", last_load_profile);
     });
     //プロファイル保存ボタン
+    //List column
+    document.getElementById("add_list").addEventListener("click", function(){
+        const empty_column = document.querySelector(".dsp_column_emptycolumn");
+        const first_column = empty_column?.closest('div')?.querySelector('section[draggable="true"]');
+        const add_target_column = (is_shift_pressed && first_column) ? first_column : empty_column;
+        const lists_path = get_own_lists_path();
+        if(!lists_path){
+            alert(i18n_message("msg_list_screen_name_not_found"));
+            return;
+        }
+
+        const new_column = default_element["explore"]["html"].replaceAll("%column_save_path%", lists_path).replaceAll("%column_num%", create_random_id()).replace("%column_banner_ch%", "").replace("%column_top_bar_ch%", "checked").replace("%column_tw_view_mode%", "0").replaceAll("%column_pinned_save_path%", "").replaceAll("%column_save_title%", "Lists").replaceAll("%column_width_num%", "30").replaceAll("%column_auto_reload_ch%", "").replaceAll("%column_auto_reload_time%", "10000");
+        add_target_column.insertAdjacentHTML("beforebegin", new_column);
+        add_target_column.scrollIntoView({behavior: "smooth",inline: "end"});
+        const all_webview = document.querySelectorAll('#main_rack_element iframe[opd_init_webview]');
+        append_object_css("add_column", all_webview);
+        column_dd();
+        column_close();
+        column_settings_save("", last_load_profile);
+    });
+    //Bookmark column
+    document.getElementById("add_bookmark").addEventListener("click", function(){
+        const empty_column = document.querySelector(".dsp_column_emptycolumn");
+        const first_column = empty_column?.closest('div')?.querySelector('section[draggable="true"]');
+        const add_target_column = (is_shift_pressed && first_column) ? first_column : empty_column;
+
+        const new_column = default_element["explore"]["html"].replaceAll("%column_save_path%", "/i/bookmarks").replaceAll("%column_num%", create_random_id()).replace("%column_banner_ch%", "").replace("%column_top_bar_ch%", "checked").replace("%column_tw_view_mode%", "0").replaceAll("%column_pinned_save_path%", "").replaceAll("%column_save_title%", "Bookmarks").replaceAll("%column_width_num%", "30").replaceAll("%column_auto_reload_ch%", "").replaceAll("%column_auto_reload_time%", "10000");
+        add_target_column.insertAdjacentHTML("beforebegin", new_column);
+        add_target_column.scrollIntoView({behavior: "smooth",inline: "end"});
+        const all_webview = document.querySelectorAll('#main_rack_element iframe[opd_init_webview]');
+        append_object_css("add_column", all_webview);
+        column_dd();
+        column_close();
+        column_settings_save("", last_load_profile);
+    });
     document.getElementById("profile_save").addEventListener("click", function(){
         if(confirm(i18n_message("msg_profile_save_confirm"))){
             let profile = column_settings_save("profile_out");

@@ -1,8 +1,7 @@
-// メディアビューワー
+// Media viewer
 class OpdExtMediaViewer {
     constructor() {
-        this.Preview = (media_info, pre_index) => {
-            let current_media_idx = pre_index;
+        this.Preview = (media_info, pre_index, screen_name, tweet_id) => {
             const media_viewer_div = document.createElement("div");
             const media_viewer_dialog = document.createElement("dialog");
             const mediaHTMLAt = (idx) => {
@@ -11,66 +10,39 @@ class OpdExtMediaViewer {
 
                 if (["animated_gif","video"].includes(info.type)) {
                     return `
-                    <video data-media
-                        style="width:auto;height:auto;max-width:calc(100% - 160px);max-height:100%;object-fit:contain;"
-                        src="${info.video_info.variants.at(-1).url}"
-                        controls
-                        autoplay
-                        playsinline
-                    ></video>`;
+                    <div data-media-card
+                        style="position:relative;width:fit-content;max-width:100%;margin:0 auto;"
+                    >
+                        <button type="button" data-media-download="${idx}"
+                            style="position:absolute;top:10px;right:10px;z-index:1;border:0;background:#2f2f2fa3;cursor:pointer;outline:none;border-radius:10px;"
+                        ><span class="media_viewer_icon_download opd_media_viewer_func_btn_icon_color"></span></button>
+                        <video data-media
+                            style="display:block;width:auto;height:auto;max-width:100%;max-height:80vh;object-fit:contain;"
+                            src="${info.video_info.variants.at(-1).url}"
+                            controls
+                            autoplay
+                            playsinline
+                        ></video>
+                    </div>`;
                 }
 
                 if (info.type === "photo") {
                     return `
+                    <div data-media-card
+                        style="position:relative;width:fit-content;max-width:100%;margin:0 auto;"
+                    >
+                        <button type="button" data-media-download="${idx}"
+                            style="position:absolute;top:10px;right:10px;z-index:1;border:0;background:#2f2f2fa3;cursor:pointer;outline:none;border-radius:10px;"
+                        ><span class="media_viewer_icon_download opd_media_viewer_func_btn_icon_color"></span></button>
                         <img data-media
-                            style="width:auto;height:auto;max-width:calc(100% - 160px);max-height:100%;object-fit:contain;"
+                            style="display:block;width:auto;height:auto;max-width:100%;max-height:80vh;object-fit:contain;"
                             src="${info.media_url_https + "?name=orig"}"
-                        />`;
+                        />
+                    </div>`;
                 }
 
                 return "";
             };
-
-            const stopVideo = (elem) => {
-                if (!elem || elem.tagName !== "VIDEO") return;
-                try {
-                    elem.pause();
-                    elem.removeAttribute("src");
-                    elem.load();
-                } catch (error) {}
-            };
-
-            const setMedia = (idx) => {
-                const current = media_viewer_dialog.querySelector("[data-media]");
-                const nextInfo = media_info[idx];
-                if (!current || !nextInfo) return;
-
-                stopVideo(current);
-
-                if (["animated_gif","video"].includes(nextInfo.type) && current.tagName === "VIDEO") {
-                    current.src = nextInfo.video_info.variants.at(-1).url;
-                    current.load();
-                    current.play();
-                    return;
-                }
-                if (nextInfo.type === "photo" && current.tagName === "IMG") {
-                    current.src = nextInfo.media_url_https + "?name=orig";
-                    return;
-                }
-
-                const wrapper = document.createElement("div");
-                wrapper.innerHTML = mediaHTMLAt(idx);
-                const next_elment = wrapper.firstElementChild;
-                if (!next_elment) return;
-
-                current.replaceWith(next_elment);
-                if (next_elment.tagName === "VIDEO") {
-                    next_elment.addEventListener("loadedmetadata", () => {
-                        next_elment.volume = 0.2;
-                    }, {once: true});
-                }
-            };
-
 
             Object.assign(media_viewer_dialog, {
                 id: "opd_media_viewer",
@@ -83,31 +55,20 @@ class OpdExtMediaViewer {
                     <button type="button" data-close><span class="media_viewer_icon_close opd_media_viewer_func_btn_icon_color"></span></button>
                 </div>
 
-                <div style="display:flex;flex-direction:row;flex:1;min-height:0;overflow:hidden;align-items:center;width:fit-content;">
-                    <button type="button" class="opd_media_viewer_func_btn media_switch_btn" data-media-forward><span class="media_viewer_icon_forward opd_media_viewer_func_btn_icon_color"></span></button>
-                    ${mediaHTMLAt(current_media_idx)}
-                    <button type="button" class="opd_media_viewer_func_btn media_switch_btn" data-media-next><span class="media_viewer_icon_next opd_media_viewer_func_btn_icon_color"></span></button>
-                </div>
-
-                <div class="opd_media_viewer_func_btn_circle" style="width:100%;margin-top:10px;display:flex;justify-content:center;">
-                    <button type="button" data-media-download><span class="media_viewer_icon_download opd_media_viewer_func_btn_icon_color"></span></button>
+                <div data-media-list style="display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;align-items:center;gap:16px;width:100%;padding:0 80px 16px;box-sizing:border-box;">
+                    ${media_info.map((_, idx) => mediaHTMLAt(idx)).join("")}
                 </div>
             </div>
             `;
             media_viewer_div.appendChild(media_viewer_dialog);
             const append_viewer_element = document.body.appendChild(media_viewer_div);
 
-            //Videoの音量設定
-            let video_element = append_viewer_element.getElementsByTagName('video')[0];
-            if(video_element){
-                //音量の大きい動画が急に再生されるとびっくりするので、音量を下げておく
+            for (const video_element of append_viewer_element.getElementsByTagName("video")) {
                 video_element.volume = 0.2;
             }
 
             function media_viewer_close(){
-                video_element = append_viewer_element.getElementsByTagName('video')[0];
-                if(video_element){
-                    //稀にビューワーを閉じた後でもVideoが再生されてしまう場合があるので念のため、Videoを止めて消す
+                for (const video_element of append_viewer_element.getElementsByTagName("video")) {
                     video_element.pause();
                     video_element.remove();
                 }
@@ -117,91 +78,24 @@ class OpdExtMediaViewer {
             media_viewer_dialog.addEventListener("close", () => media_viewer_close());
             media_viewer_dialog.querySelector("[data-close]")?.addEventListener("click", () => media_viewer_close());
 
-            //背景クリックで閉じやすくする
             media_viewer_dialog.addEventListener("click", (event)=>{
-                const tag_name = event.target.tagName;
-                const allowed_tag = ["IMG", "VIDEO", "SPAN", "BUTTON"];
-                if(!allowed_tag.includes(tag_name)){
+                if(!event.target.closest("[data-media-card], button")){
                     media_viewer_close();
                 }
             })
 
-
-            this.SkipBtnDisabled(media_viewer_dialog, media_info, current_media_idx);
-
-            media_viewer_dialog.querySelector("[data-media-forward]").addEventListener("click", () => {
-
-                this.SkipBtnDisabled(media_viewer_dialog, media_info, current_media_idx);
-
-                if (current_media_idx === 0) return;
-
-                const current_media_elem = media_viewer_dialog.querySelector("[data-media]");
-                const forward_idx = current_media_idx - 1;
-
-                if (["animated_gif","video"].includes(media_info[forward_idx]?.type) ) {
-                    current_media_elem.src = media_info[forward_idx].video_info.variants.at(-1).url;
-                }
-                if (media_info[forward_idx]?.type === "photo") {
-                    current_media_elem.src = media_info[forward_idx].media_url_https + '?name=orig';
-                }
-                current_media_idx -= 1;
-
-                setMedia(current_media_idx);
-
-                this.SkipBtnDisabled(media_viewer_dialog, media_info, current_media_idx);
+            media_viewer_dialog.querySelectorAll("[data-media-download]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const media_index = Number(button.dataset.mediaDownload);
+                    this.DownloadMedia(media_info[media_index], screen_name, tweet_id, media_index);
+                });
             });
-
-            media_viewer_dialog.querySelector("[data-media-next]").addEventListener("click", () => {
-                const next_idx = current_media_idx + 1;
-
-                if (media_info.length === next_idx) return;
-
-                const current_media_elem = media_viewer_dialog.querySelector("[data-media]");
-                if (["animated_gif","video"].includes(media_info[next_idx]?.type) ) {
-                    current_media_elem.src = media_info[next_idx].video_info.variants.at(-1).url;
-                }
-                if (media_info[next_idx]?.type === "photo") {
-                    current_media_elem.src = media_info[next_idx].media_url_https + '?name=orig';
-                }
-                current_media_idx += 1;
-
-                setMedia(current_media_idx);
-
-                this.SkipBtnDisabled(media_viewer_dialog, media_info, current_media_idx);
-            });
-
-            media_viewer_dialog.querySelector("[data-media-download]").addEventListener("click", () => {
-                this.DownloadMedia(media_info[current_media_idx]);
-            })
 
             media_viewer_dialog.showModal();
+            media_viewer_dialog.querySelectorAll("[data-media-card]")[pre_index]?.scrollIntoView({block: "center"});
         }
 
-        this.SkipBtnDisabled = (dialog_elem, media_info, current_media_idx) => {
-            const next_btn = dialog_elem.querySelector("[data-media-next]");
-            const prev_btn = dialog_elem.querySelector("[data-media-forward]");
-            if (!next_btn || !prev_btn) return;
-
-            if (media_info.length === 1) {
-                prev_btn.setAttribute("disabled", "");
-                next_btn.setAttribute("disabled", "");
-                return;
-            }
-
-            prev_btn.removeAttribute("disabled");
-            next_btn.removeAttribute("disabled");
-
-            switch (current_media_idx) {
-                case 0:
-                    prev_btn.setAttribute("disabled", "");
-                    break;
-
-                case media_info.length - 1:
-                    next_btn.setAttribute("disabled", "");
-                    break;
-            }
-        }
-        this.DownloadMedia = async (media) => {
+        this.DownloadMedia = async (media, screen_name, tweet_id, media_index) => {
             let media_src = null;
             if (["animated_gif","video"].includes(media?.type)) {
                 media_src = media.video_info.variants.at(-1).url;
@@ -216,12 +110,40 @@ class OpdExtMediaViewer {
             const objectUrl = URL.createObjectURL(blob);
 
             a.href = objectUrl;
-            a.download = media.id_str ?? "";
+            a.download = this.GetDownloadFileName(media, media_src, screen_name, tweet_id, media_index);
             document.body.appendChild(a);
             a.click();
 
             URL.revokeObjectURL(objectUrl);
             document.body.removeChild(a);
+        }
+
+        this.GetDownloadFileName = (media, media_src, screen_name, tweet_id, media_index) => {
+            const name = this.SanitizeFileName(screen_name);
+            const id = this.SanitizeFileName(tweet_id);
+            const media_type = ["animated_gif","video"].includes(media?.type) ? "mov" : "img";
+            const image_num = media_type === "img" && Number.isInteger(media_index) ? media_index + 1 : "";
+            const ext = this.GetMediaExtension(media, media_src);
+
+            if (name && id && ext) return `${name}-${id}-${media_type}${image_num}.${ext}`;
+            if (id && ext) return `${id}.${ext}`;
+            return id ?? "";
+        }
+
+        this.GetMediaExtension = (media, media_src) => {
+            if (media?.type === "photo") {
+                const match = media.media_url_https?.match(/\.([a-z0-9]+)$/i);
+                return match?.[1]?.toLowerCase() ?? "jpg";
+            }
+
+            const path = new URL(media_src).pathname;
+            const match = path.match(/\.([a-z0-9]+)$/i);
+            return match?.[1]?.toLowerCase() ?? "mp4";
+        }
+
+        this.SanitizeFileName = (value) => {
+            if (typeof value !== "string") return "";
+            return value.replace(/[\\/:*?"<>|]/g, "_").trim();
         }
     }
 }

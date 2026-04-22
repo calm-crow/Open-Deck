@@ -41,6 +41,12 @@
   "ui_add_explore_column_title": {
     "message": "Add Explore (universal) column"
   },
+  "ui_add_list_column_title": {
+    "message": "Add lists column"
+  },
+  "ui_add_bookmark_column_title": {
+    "message": "Add bookmarks column"
+  },
   "ui_toggle_second_rack_title": {
     "message": "Toggle multi-row layout"
   },
@@ -196,6 +202,9 @@
   },
   "msg_explore_unpin_confirm": {
     "message": "Unpin this location?"
+  },
+  "msg_list_screen_name_not_found": {
+    "message": "Could not detect your screen name. Please reload X and try again."
   },
   "msg_pinned_column_close_confirm": {
     "message": "This column is pinned.\nClose the column?"
