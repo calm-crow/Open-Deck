@@ -1,42 +1,51 @@
-// メディアビューワー停止用
+// Media viewer blocker
 class OpdMediaViewerBlocker {
     constructor() {
         this.opd_send_media_info_token = null;
         this.Init = (column_window) => {
-            //ヘルパースクリプト追加
-            const helper_script = column_window.document.createElement('script');
+            const target_document = column_window.document;
+            const root = target_document.documentElement;
+
+            if (root.hasAttribute("opd_media_viewer_blocker_initialized")) {
+                this.opd_send_media_info_token = root.getAttribute("opd_media_viewer_blocker_token");
+                return;
+            }
+
+            const helper_script = target_document.createElement("script");
             helper_script.src = chrome.runtime.getURL("extensions/media_viewer_block_helper.js");
 
             this.opd_send_media_info_token = crypto.randomUUID();
-            helper_script.addEventListener('load', () => {
-                column_window.document.dispatchEvent(new CustomEvent('opd_send_media_info_init', {
+            root.setAttribute("opd_media_viewer_blocker_initialized", "true");
+            root.setAttribute("opd_media_viewer_blocker_token", this.opd_send_media_info_token);
+
+            helper_script.addEventListener("load", () => {
+                target_document.dispatchEvent(new CustomEvent("opd_send_media_info_init", {
                     bubbles: true,
                     composed: true,
-                    detail: JSON.stringify({ token: this.opd_send_media_info_token })
+                    detail: JSON.stringify({token: this.opd_send_media_info_token})
                 }));
 
-                /*ショートカットキーとしてAlt(Option)キーの動作を設定*/
-                document.addEventListener('keydown', (event) => {
-                    if(event.key === 'Alt'){
-                        column_window.document.dispatchEvent(new CustomEvent('opd_media_viewer_shotcut', {
+                document.addEventListener("keydown", (event) => {
+                    if (event.key === "Alt") {
+                        target_document.dispatchEvent(new CustomEvent("opd_media_viewer_shotcut", {
                             bubbles: true,
                             composed: true,
-                            detail: JSON.stringify({token: this.opd_send_media_info_token, keys:{alt:true}})
+                            detail: JSON.stringify({token: this.opd_send_media_info_token, keys: {alt: true}})
                         }));
                     }
                 });
-                document.addEventListener('keyup', (event) => {
-                    if(event.key === 'Alt'){
-                        column_window.document.dispatchEvent(new CustomEvent('opd_media_viewer_shotcut', {
+                document.addEventListener("keyup", (event) => {
+                    if (event.key === "Alt") {
+                        target_document.dispatchEvent(new CustomEvent("opd_media_viewer_shotcut", {
                             bubbles: true,
                             composed: true,
-                            detail: JSON.stringify({token: this.opd_send_media_info_token, keys:{alt:false}})
+                            detail: JSON.stringify({token: this.opd_send_media_info_token, keys: {alt: false}})
                         }));
                     }
                 });
-            });
+            }, {once: true});
 
-            column_window.document.head.appendChild(helper_script);
+            target_document.head.appendChild(helper_script);
         }
     }
 }

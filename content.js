@@ -194,6 +194,7 @@ function run(settings){
     //console.log(settings)
     let profile_list_html;
     let profile_list_btn_html = "";
+    const media_viewer_resolvers = new Map();
     function get_own_screen_name(){
         const profile_link = document.querySelector('a[data-testid="AppTabBar_Profile_Link"][href^="/"], a[aria-label="Profile"][href^="/"], a[aria-label="プロフィール"][href^="/"]');
         const path = profile_link?.getAttribute("href")?.split("?")[0];
@@ -223,6 +224,54 @@ function run(settings){
             ? `div[data-testid="primaryColumn"] div[data-testid="cellInnerDiv"]:first-of-type:not(:has(article)){display:none !important;}`
             : ``;
     }
+    function resolve_media_from_status(detail){
+        const resolver_id = crypto.randomUUID();
+        const hidden_wrapper = document.createElement("div");
+        hidden_wrapper.style.cssText = "position:fixed;left:-99999px;top:-99999px;width:1px;height:1px;overflow:hidden;";
+
+        const hidden_iframe = document.createElement("iframe");
+        hidden_iframe.src = detail.status_url;
+        hidden_iframe.allow = "fullscreen";
+        hidden_iframe.style.cssText = "width:1px;height:1px;border:0;";
+        hidden_wrapper.appendChild(hidden_iframe);
+        document.body.appendChild(hidden_wrapper);
+
+        const cleanup = () => {
+            clearTimeout(timeout_id);
+            media_viewer_resolvers.delete(resolver_id);
+            hidden_wrapper.remove();
+        };
+        const fallback_to_status = () => {
+            if (detail.source_iframe) {
+                detail.source_iframe.src = detail.status_url;
+            }
+        };
+
+        media_viewer_resolvers.set(resolver_id, {token: detail.token, cleanup: cleanup});
+
+        const timeout_id = setTimeout(() => {
+            cleanup();
+            fallback_to_status();
+        }, 10000);
+
+        hidden_iframe.addEventListener("load", () => {
+            const helper_script = hidden_iframe.contentDocument.createElement("script");
+            helper_script.src = chrome.runtime.getURL("extensions/media_viewer_block_helper.js");
+            helper_script.addEventListener("load", () => {
+                hidden_iframe.contentDocument.dispatchEvent(new CustomEvent('opd_send_media_info_init', {
+                    bubbles: true,
+                    composed: true,
+                    detail: JSON.stringify({ token: detail.token })
+                }));
+                hidden_iframe.contentDocument.dispatchEvent(new CustomEvent('opd_media_viewer_collect', {
+                    bubbles: true,
+                    composed: true,
+                    detail: JSON.stringify({ token: detail.token, selected_index: detail.selected_index ?? 0, status_url: detail.status_url })
+                }));
+            }, {once: true});
+            hidden_iframe.contentDocument.head.appendChild(helper_script);
+        }, {once: true});
+    }
     //プロファイルリスト初期化
     for (let index = 0; index < profile_store.length; index++) {
         profile_list_btn_html += `<div class="dsp_btn_parent" title="${i18n_message("ui_profile_switch_title")}" id="userProfile-${index}"><div class="dsp_btn_change_profile_btn">P${index}</div></div>`;//<div class="profile_list"><input type="button" id="userProfile-${index}" value="P${index}"></div>
@@ -233,6 +282,22 @@ function run(settings){
     const media_viewer = new OpdExtMediaViewer();
     document.addEventListener('opd_send_media_info', (e) => {
         const detail = JSON.parse(e.detail);
+        if (detail.status_url) {
+            resolve_media_from_status({
+                token: detail.token,
+                status_url: detail.status_url,
+                selected_index: detail.selected_index ?? 0,
+                source_iframe: e.target?.defaultView?.frameElement ?? null
+            });
+            return;
+        }
+
+        for (const resolver of media_viewer_resolvers.values()) {
+            if (detail.token === resolver.token) {
+                resolver.cleanup();
+                break;
+            }
+        }
         for (let index = 0; index < media_viewer_token.length; index++) {
             const token = media_viewer_token[index];
             if(detail.token === token){
@@ -1080,15 +1145,19 @@ function run(settings){
                 //カラム拡張読み込み
                 if(mode != "session_set"){
                     const column_type = this.closest("div[opd_column_type]").getAttribute("opd_column_type");
-                    if(column_type === "home" || column_type === "explore"){
+                    if(column_type === "home" || column_type === "explore" || column_type === "notification"){
                         const target_column = this.closest("div[opd_column_type]").querySelector("iframe").contentWindow;
                         //自動更新関連仕込み
-                        column_content_reload = new OpdExtAutoReload();
-                        column_content_reload.Init(target_column);
+                        if(column_type === "home" || column_type === "explore"){
+                            column_content_reload = new OpdExtAutoReload();
+                            column_content_reload.Init(target_column);
+                        }
                         //メディアビューワー関連仕込み
                         const column_media_viewer_blocker = new OpdMediaViewerBlocker();
                         column_media_viewer_blocker.Init(target_column);
-                        media_viewer_token.push(column_media_viewer_blocker.opd_send_media_info_token);
+                        if (column_media_viewer_blocker.opd_send_media_info_token && !media_viewer_token.includes(column_media_viewer_blocker.opd_send_media_info_token)) {
+                            media_viewer_token.push(column_media_viewer_blocker.opd_send_media_info_token);
+                        }
                     }
                 }
                 //設定パネルイベント
